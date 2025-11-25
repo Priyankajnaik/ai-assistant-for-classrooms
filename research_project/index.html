@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Classroom Assistant for Absent Students (Research UI)</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-blue': '#1e40af', // Deep Blue
+                        'secondary-yellow': '#fcd34d', // Saffron/Yellow Accent
+                        'light-bg': '#f9fafb',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <!-- Load Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+    <!-- Load Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global variables must be initialized using the environment provided ones.
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        // Check if config is available before initializing
+        if (firebaseConfig) {
+            window.app = initializeApp(firebaseConfig);
+            window.db = getFirestore(window.app);
+            window.auth = getAuth(window.app);
+
+            // Handle Authentication
+            async function authenticate() {
+                try {
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(window.auth, initialAuthToken);
+                        console.log("Firebase initialized and signed in with custom token.");
+                    } else {
+                        await signInAnonymously(window.auth);
+                        console.log("Firebase initialized and signed in anonymously.");
+                    }
+                    // Get userId after successful sign-in
+                    window.userId = window.auth.currentUser?.uid || crypto.randomUUID();
+                } catch (error) {
+                    console.error("Firebase Auth Error:", error);
+                    window.userId = crypto.randomUUID(); // Fallback UUID
+                }
+            }
+            authenticate();
+        } else {
+            console.error("Firebase configuration is missing.");
+            window.userId = crypto.randomUUID(); // Fallback UUID
+        }
+    </script>
+</head>
+<body class="bg-light-bg font-sans min-h-screen p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <!-- Header -->
+        <header class="text-center mb-10 p-6 bg-white rounded-xl shadow-lg border-t-4 border-primary-blue">
+            <h1 class="text-3xl md:text-4xl font-extrabold text-gray-800 tracking-tight">AI ASSISTANT FOR CLASSROOMS</h1>
+            <p class="mt-2 text-xl text-primary-blue font-semibold">Bridging Learning Gaps for Absent Students in India</p>
+            <!-- <p class="mt-1 text-sm text-gray-500">Research UI Demonstration: ASR, NLP, and Summarization Simulation</p> -->
+        </header>
+
+        <main class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- Input Panel: Audio and Transcript Input -->
+            <section class="bg-white p-6 rounded-xl shadow-lg">
+                <h2 class="text-2xl font-bold mb-4 text-gray-700 border-b pb-2">1. Input Audio/Transcript</h2>
+
+                <div class="mb-4 flex flex-col sm:flex-row items-start sm:items-center space-y-3 sm:space-y-0 sm:space-x-3">
+                    <button id="recordButton" class="w-full sm:w-auto flex-shrink-0 bg-red-600 text-white font-semibold py-3 px-4 rounded-lg hover:bg-red-700 transition duration-300 ease-in-out shadow-md disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center">
+                        <svg id="micIcon" class="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7v0a7 7 0 01-7-7v0M12 19v3M4 11h3m10 0h3M12 4a3 3 0 00-3 3v4a3 3 0 006 0V7a3 3 0 00-3-3z"></path></svg>
+                        <span id="recordText">Start Recording</span>
+                    </button>
+                    <div id="recordingStatus" class="flex-grow text-sm text-red-600 font-semibold hidden p-3 rounded-lg bg-red-50 w-full sm:w-auto">
+                        <span class="animate-pulse">🔴 Recording... Speak clearly.</span>
+                    </div>
+                </div>
+                
+                <label for="transcriptInput" class="block text-sm font-medium text-gray-700 mb-1">Raw Transcript (Editable):</label>
+                <textarea id="transcriptInput" rows="7" class="w-full p-4 border-2 border-gray-300 rounded-lg focus:ring-primary-blue focus:border-primary-blue transition duration-150 ease-in-out resize-none" placeholder="Click 'Start Recording' above to generate a transcript from your microphone, or paste the raw classroom transcript here for analysis."></textarea>
+                
+                <button onclick="processTranscript()" id="processButton" class="w-full mt-4 bg-primary-blue text-white font-semibold py-3 px-4 rounded-lg hover:bg-blue-800 transition duration-300 ease-in-out shadow-md disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center">
+                    <span id="buttonText">Analyze Transcript & Generate Summary</span>
+                    <svg id="loadingSpinner" class="animate-spin -ml-1 mr-3 h-5 w-5 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                </button>
+            </section>
+
+            <!-- Output Panel: NLP & Summarization Results -->
+            <section class="bg-white p-6 rounded-xl shadow-lg">
+                <h2 class="text-2xl font-bold mb-4 text-gray-700 border-b pb-2">2. AI Output: Key Concepts & Summary</h2>
+                
+                <!-- Key Concepts Output -->
+                <div class="mb-6">
+                    <h3 class="text-xl font-semibold text-gray-600 mb-2 flex items-center">
+                        <svg class="w-5 h-5 mr-2 text-secondary-yellow" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>
+                        Identified Key Concepts 
+                    </h3>
+                    <ul id="keyConceptsOutput" class="space-y-1 p-3 bg-light-bg rounded-lg border">
+                        <li class="text-gray-500 italic">Key concepts will appear here after processing.</li>
+                    </ul>
+                </div>
+
+                <!-- Summary Output -->
+                <div>
+                    <h3 class="text-xl font-semibold text-gray-600 mb-2 flex items-center">
+                        <svg class="w-5 h-5 mr-2 text-primary-blue" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7zM4 7a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1zM6 10a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zM8 13a1 1 0 011-1h2a1 1 0 110 2H9a1 1 0 01-1-1z"></path></svg>
+                        Student-Friendly Summary 
+                    </h3>
+                    <p id="summaryOutput" class="p-4 bg-primary-blue/5 text-gray-700 rounded-lg border-l-4 border-primary-blue min-h-[100px]">
+                        The condensed summary for the absent student will be displayed here, bridging the learning gap.
+                    </p>
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer class="mt-10 text-center text-sm text-gray-500">
+            <p>Built for the research paper: "AI ASSISTANT FOR CLASSROOMS" - Utilizing simulated ASR, NLP, and Summarization via an advanced AI Model.</p>
+        </footer>
+    </div>
+
+    <script>
+        // The API_KEY variable remains empty here, relying on the environment.
+        const API_KEY = ""; 
+        const BASE_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=`;
+        const MODEL_NAME = "gemini-2.5-flash-preview-09-2025";
+        
+        const transcriptInput = document.getElementById('transcriptInput');
+        const keyConceptsOutput = document.getElementById('keyConceptsOutput');
+        const summaryOutput = document.getElementById('summaryOutput');
+        const processButton = document.getElementById('processButton');
+        const buttonText = document.getElementById('buttonText');
+        const loadingSpinner = document.getElementById('loadingSpinner');
+
+        // New elements for Audio Input
+        const recordButton = document.getElementById('recordButton');
+        const recordText = document.getElementById('recordText');
+        const micIcon = document.getElementById('micIcon');
+        const recordingStatus = document.getElementById('recordingStatus');
+
+        // Global variable to store the final (non-interim) transcript
+        let finalTranscript = '';
+        
+        // Web Speech API Setup (Simulating Vosk ASR)
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition;
+        let isRecording = false;
+
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = true; // Keep listening
+            recognition.interimResults = true; // Show results as they are being transcribed
+            recognition.lang = 'en-IN'; // Set language for Indian context
+
+            recognition.onstart = () => {
+                // When recognition starts, ensure we have a clean slate for the current final transcript
+                if (isRecording) {
+                    // Only clear the UI's final transcript when starting a new session
+                    finalTranscript = transcriptInput.value;
+                }
+            };
+            
+            recognition.onresult = (event) => {
+                let interimTranscript = '';
+                let newFinalTranscript = '';
+
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const transcript = event.results[i][0].transcript;
+                    if (event.results[i].isFinal) {
+                        newFinalTranscript += transcript + ' ';
+                    } else {
+                        interimTranscript += transcript;
+                    }
+                }
+                
+                // 1. Update the global finalTranscript variable with new final words
+                finalTranscript += newFinalTranscript;
+                
+                // 2. Update the UI with the final transcript plus the current interim result
+                // This ensures the interim text correctly replaces itself without adding duplicates.
+                transcriptInput.value = (finalTranscript.trim() + ' ' + interimTranscript).trim();
+            };
+
+            recognition.onerror = (event) => {
+                
+                if (event.error === 'no-speech' && isRecording) {
+                    // This is an expected timeout in a continuous listening mode.
+                    return; 
+                }
+                
+                // Log all other errors and handle as fatal
+                console.error('Speech Recognition Error:', event.error);
+
+                // For fatal errors (e.g., 'not-allowed', 'network', 'audio-capture'), stop the UI.
+                if (isRecording) {
+                    finalTranscript += ` (FATAL ERROR: Speech Recognition failed - ${event.error}).`;
+                    transcriptInput.value = finalTranscript.trim();
+                }
+                isRecording = false;
+                stopRecordingUI();
+            };
+
+            recognition.onend = () => {
+                if (isRecording) {
+                    // FIX: Use a slight delay before attempting restart to avoid the InvalidStateError
+                    // This gives the recognition object time to fully transition out of the 'ending' state.
+                    setTimeout(() => {
+                        try {
+                            recognition.start();
+                        } catch (e) {
+                            console.warn('Recognition restart failed after timeout:', e.message);
+                            isRecording = false;
+                            stopRecordingUI();
+                        }
+                    }, 100); 
+                } else {
+                    stopRecordingUI();
+                }
+            };
+
+            recordButton.addEventListener('click', () => {
+                if (isRecording) {
+                    stopRecording();
+                } else {
+                    startRecording();
+                }
+            });
+
+        } else {
+            // If API is not supported
+            recordButton.disabled = true;
+            recordText.textContent = "Recording Not Supported";
+            recordButton.classList.remove('bg-red-600', 'hover:bg-red-700');
+            recordButton.classList.add('bg-gray-400');
+            transcriptInput.placeholder = "Browser does not support direct voice input. Please paste the transcript here.";
+        }
+        
+        function startRecordingUI() {
+            isRecording = true;
+            finalTranscript = ''; // Reset the transcript when starting a new session
+            recordButton.classList.remove('bg-red-600', 'hover:bg-red-700');
+            recordButton.classList.add('bg-green-600', 'hover:bg-green-700');
+            recordText.textContent = "Stop Recording";
+            micIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>`; // Change icon to 'X'
+            recordingStatus.classList.remove('hidden');
+            transcriptInput.value = ''; // Clear previous transcript in UI
+            summaryOutput.innerHTML = `<p class="text-gray-500">Recording audio...</p>`;
+            keyConceptsOutput.innerHTML = `<li class="text-gray-500 italic">Speak now to generate the transcript.</li>`;
+        }
+
+        function stopRecordingUI() {
+            isRecording = false;
+            recordButton.classList.remove('bg-green-600', 'hover:bg-green-700');
+            recordButton.classList.add('bg-red-600', 'hover:bg-red-700');
+            recordText.textContent = "Start Recording";
+            micIcon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7v0a7 7 0 01-7-7v0M12 19v3M4 11h3m10 0h3M12 4a3 3 0 00-3 3v4a3 3 0 006 0V7a3 3 0 00-3-3z"></path>`; // Change icon back to Mic
+            recordingStatus.classList.add('hidden');
+            // Ensure the final transcript is set in the UI after recording stops
+            transcriptInput.value = finalTranscript.trim();
+        }
+
+        function startRecording() {
+            if (recognition) {
+                startRecordingUI();
+                // Ensure permission is requested and granted
+                try {
+                    recognition.start();
+                } catch (e) {
+                    console.error("Recognition start failed, may already be active or permission denied.", e);
+                    // Force UI change if start fails
+                    stopRecordingUI(); 
+                }
+            }
+        }
+
+        function stopRecording() {
+            if (recognition) {
+                // When stop is called, recognition.onend is triggered, which calls stopRecordingUI
+                isRecording = false;
+                recognition.stop(); 
+            }
+        }
+        
+        // Utility to handle exponential backoff for API calls
+        async function fetchWithRetry(url, options, maxRetries = 5) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    // Look for the status error here to catch the 403
+                    if (!response.ok) {
+                        if (response.status === 429 && i < maxRetries - 1) { // Rate limit
+                            const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            continue;
+                        }
+                        // Throw the error if it's not a rate limit issue or we hit max retries
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    return response;
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                    const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+        }
+
+        function setProcessingState(isProcessing) {
+            processButton.disabled = isProcessing;
+            recordButton.disabled = isProcessing;
+            if (isProcessing) {
+                buttonText.textContent = "Processing...";
+                loadingSpinner.classList.remove('hidden');
+            } else {
+                buttonText.textContent = "Analyze Transcript & Generate Summary";
+                loadingSpinner.classList.add('hidden');
+            }
+        }
+
+        function displayError(message) {
+            summaryOutput.innerHTML = `<p class="text-red-600 font-bold">Error:</p><p>${message}</p>`;
+            keyConceptsOutput.innerHTML = `<li class="text-red-500 italic">Could not process concepts.</li>`;
+        }
+
+        async function processTranscript() {
+            const transcript = transcriptInput.value.trim();
+            if (!transcript) {
+                summaryOutput.innerHTML = `<p class="text-red-600">Please record audio or paste a classroom transcript to begin the analysis.</p>`;
+                return;
+            }
+
+            // Get the API key from the global environment if it exists, otherwise use the empty default
+            const apiKey = typeof __api_key !== 'undefined' ? __api_key : API_KEY;
+            const apiUrl = `${BASE_API_URL}${apiKey}`;
+
+            setProcessingState(true);
+            summaryOutput.innerHTML = `<p class="text-gray-500">Analyzing content...</p>`;
+            keyConceptsOutput.innerHTML = `<li class="text-gray-500 italic">Extracting key concepts...</li>`;
+
+            try {
+                const systemPrompt = "You are an AI Assistant designed for Indian classrooms to bridge learning gaps for absent students. Your task is to analyze raw classroom transcripts, identify the most critical key concepts (3-5 items), and generate a concise, student-friendly, extractive summary (around 80-100 words). The output must be valid JSON matching the provided schema. Do not include any text outside the JSON object.";
+                const userQuery = `Analyze the following classroom transcript and provide the key concepts and a student-friendly summary:\n\n---\n\n${transcript}`;
+
+                const payload = {
+                    model: MODEL_NAME, // Explicitly set the model name
+                    contents: [{ parts: [{ text: userQuery }] }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                "key_concepts": {
+                                    "type": "ARRAY",
+                                    "items": { "type": "STRING" },
+                                    "description": "A list of 3-5 critical key concepts identified from the transcript."
+                                },
+                                "student_summary": {
+                                    "type": "STRING",
+                                    "description": "A concise, student-friendly, extractive summary of 80-100 words based on the content."
+                                }
+                            },
+                            propertyOrdering: ["key_concepts", "student_summary"]
+                        }
+                    }
+                };
+
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                const jsonText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                if (!jsonText) {
+                    displayError("Model response was empty or malformed. Please try again.");
+                    return;
+                }
+
+                // 1. Parse the JSON response
+                let parsedJson;
+                try {
+                    parsedJson = JSON.parse(jsonText);
+                } catch (e) {
+                    console.error("Failed to parse JSON:", jsonText, e);
+                    displayError("Received invalid JSON from the AI. Check console for details.");
+                    return;
+                }
+
+                // 2. Extract and display Key Concepts
+                const concepts = parsedJson.key_concepts || [];
+                if (concepts.length > 0) {
+                    keyConceptsOutput.innerHTML = concepts.map(c => 
+                        `<li class="flex items-start"><svg class="w-4 h-4 mr-2 mt-1 flex-shrink-0 text-primary-blue" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path></svg> ${c}</li>`
+                    ).join('');
+                } else {
+                    keyConceptsOutput.innerHTML = `<li class="text-gray-500 italic">No specific key concepts were extracted.</li>`;
+                }
+
+                // 3. Extract and display Summary
+                const summary = parsedJson.student_summary || "Summary could not be generated.";
+                summaryOutput.textContent = summary;
+
+            } catch (error) {
+                console.error("API Call Error:", error);
+                // Simplified error message for the user, focusing on the root cause if it's a 403 (Forbidden)
+                let userErrorMessage = `API Call Error: A network or API error occurred. Please check the browser console for details.`;
+                if (error.message.includes('403')) {
+                     userErrorMessage = `API Call Error: Access Denied (403 Forbidden). This means the environment is not supplying a valid API key.`;
+                }
+                displayError(userErrorMessage);
+            } finally {
+                setProcessingState(false);
+            }
+        }
+    </script>
+</body>
+</html>
